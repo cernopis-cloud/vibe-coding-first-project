@@ -63,11 +63,17 @@ themeButton.addEventListener('click', () => {
 });
 
 const filters = document.querySelectorAll('.filters button');
-const dish = document.querySelector('#dish');
-const list = document.querySelector('#menu ul');
+const catalog = document.querySelector('#catalog');
+const search = document.querySelector('#search');
+const prices = [...document.querySelectorAll('.prices input')];
+const priceError = document.querySelector('#price-error');
+const resultsStatus = document.querySelector('#results-status');
+const favoriteDialog = document.querySelector('#favorites');
+const favoriteList = document.querySelector('#favorite-items');
+const openFavorites = document.querySelector('#open-favorites');
+const favoriteCount = document.querySelector('#favorite-count');
 const cart = document.querySelector('#cart');
 const openCart = document.querySelector('#open-cart');
-const closeCart = document.querySelector('#close-cart');
 const cartList = document.querySelector('#cart-items');
 const count = document.querySelector('#count');
 const total = document.querySelector('#total');
@@ -80,6 +86,11 @@ let activeCategory = 0;
 const products = categories.flatMap(({items, image}) =>
   items.map(item => ({...item, image}))
 );
+
+const favoriteKey = 'coffee-house.favorites';
+const storedFavorites = load(favoriteKey);
+const favorites = new Set(Array.isArray(storedFavorites)
+  ? storedFavorites.filter(id => products.some(item => item.id === id)) : []);
 
 // Only quantities are restored. Names and current prices always come from the menu.
 const saved = load(cartKey);
@@ -108,16 +119,120 @@ function stepper({id, name}) {
 
 function showCategory(index) {
   activeCategory = index;
-  const {image, alt, items} = categories[index];
   filters.forEach((button, i) => button.setAttribute('aria-pressed', i === index));
-  dish.src = 'images/' + image + '.webp';
-  dish.alt = alt;
-  list.innerHTML = items.map(item => `
-    <li data-id="${item.id}">
-      <div>${item.name}<small>${item.size}</small></div>
-      <span>${priceText(item.price)}</span>
+  renderCatalog();
+}
+
+function readPrices() {
+  const values = prices.map(field => field.value.trim());
+  const min = values[0] ? Number(values[0]) : 0;
+  const max = values[1] ? Number(values[1]) : Infinity;
+  const invalid = values.map(value => value !== '' &&
+    (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))));
+  const reversed = !invalid.some(Boolean) && min > max;
+  prices.forEach((field, i) => field.setAttribute('aria-invalid', invalid[i] || reversed));
+  priceError.textContent = invalid.some(Boolean)
+    ? 'Введите цену в целых рублях, без минуса и других символов.'
+    : reversed ? 'Цена «От» не может быть больше цены «До».' : '';
+  return priceError.textContent ? null : {min, max};
+}
+
+function favoriteButton(item) {
+  const active = favorites.has(item.id);
+  return `<button class="icon favorite" aria-pressed="${active}" aria-label="В избранное: ${item.name}"
+    title="${active ? 'Убрать из избранного' : 'В избранное'}">
+    <svg><use href="#heart"/></svg>
+  </button>`;
+}
+
+function renderCatalog() {
+  const query = search.value.trim().toLowerCase();
+  const range = readPrices();
+  let matches = 0;
+  catalog.innerHTML = categories.map(({image, alt, items}, i) => {
+    if (!range || (activeCategory && activeCategory !== i + 1)) return '';
+    const results = items.filter(item => item.name.toLowerCase().includes(query)
+      && item.price >= range.min && item.price <= range.max);
+    if (!results.length) return '';
+    matches += results.length;
+    return `<div class="split ${results.length < 3 ? 'compact' : ''}">
+      <img src="images/${image}.webp" alt="${alt}">
+      <ul aria-label="${filters[i + 1].textContent}">
+        ${results.map(item => `<li data-id="${item.id}">
+          <div>${item.name}<small>${item.size}</small></div>
+          <span>${priceText(item.price)}</span>
+          ${favoriteButton(item)}
+          ${stepper(item)}
+        </li>`).join('')}
+      </ul>
+    </div>`;
+  }).join('');
+  resultsStatus.classList.toggle('visually-hidden', matches > 0);
+  resultsStatus.textContent = !range ? '' : matches ? `Найдено позиций: ${matches}`
+    : 'В меню нет совпадений. Попробуйте изменить запрос или сбросить фильтры.';
+}
+
+function updateFavoriteCount() {
+  favoriteCount.hidden = !favorites.size;
+  favoriteCount.textContent = favorites.size;
+  openFavorites.setAttribute('aria-label', `Избранное, позиций: ${favorites.size}`);
+}
+
+function renderFavorites() {
+  favoriteList.hidden = !favorites.size;
+  document.querySelector('#favorites-empty').hidden = !!favorites.size;
+  favoriteList.innerHTML = products.filter(item => favorites.has(item.id)).map(item =>
+    `<li data-id="${item.id}">
+      <img src="images/${item.image}.webp" alt="">
+      <div class="details">${item.name}<small>${item.size}</small></div>
+      <button class="icon remove" aria-label="Убрать из избранного: ${item.name}">
+        <svg><use href="#cross"/></svg>
+      </button>
       ${stepper(item)}
+      <span>${priceText(item.price)}</span>
     </li>`).join('');
+}
+
+function toggleFavorite(event) {
+  const button = event.target.closest('.favorite, .remove');
+  if (!button) return;
+  const row = button.closest('li');
+  const id = row.dataset.id;
+  const item = products.find(product => product.id === id);
+  const added = !favorites.has(id);
+  if (added) favorites.add(id);
+  else favorites.delete(id);
+  save(favoriteKey, [...favorites]);
+  updateFavoriteCount();
+
+  const heart = catalog.querySelector(`[data-id="${id}"] .favorite`);
+  if (heart) {
+    heart.setAttribute('aria-pressed', added);
+    heart.title = added ? 'Убрать из избранного' : 'В избранное';
+  }
+  if (favoriteDialog.open) {
+    const neighbor = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    if (!favorites.size) renderFavorites();
+    (neighbor?.querySelector('.remove') || favoriteDialog.querySelector('.return-menu')).focus();
+  }
+  notify(`${item.name} — ${added ? 'добавлено в избранное' : 'удалено из избранного'}`, 'heart');
+}
+
+const toast = document.querySelector('#toast');
+const announcement = document.querySelector('#announcement');
+let toastTimer;
+function notify(text, icon) {
+  clearTimeout(toastTimer);
+  const drawer = document.querySelector('.drawer[open]');
+  // A modal makes the rest of the document inert, including live regions.
+  const host = drawer || document.body;
+  if (toast.parentElement !== host) host.append(toast, announcement);
+  announcement.textContent = text;
+  toast.querySelector('use').setAttribute('href', '#' + icon);
+  toast.querySelector('span').textContent = text;
+  toast.classList.add('visible');
+  toastTimer = setTimeout(() => toast.classList.remove('visible'), 2400);
 }
 
 function renderCart(ordered = false) {
@@ -169,8 +284,10 @@ function updateOrder(event) {
   else quantities.delete(id);
   save(cartKey, Object.fromEntries(quantities));
 
-  const menuRow = list.querySelector(`[data-id="${id}"]`);
-  if (menuRow) menuRow.querySelector('.stepper').outerHTML = stepper(item);
+  for (const container of [catalog, favoriteList]) {
+    const control = container.querySelector(`[data-id="${id}"] .stepper`);
+    if (control) control.outerHTML = stepper(item);
+  }
   renderCart();
   const updatedRow = event.currentTarget.querySelector(`[data-id="${id}"]`);
   const target = updatedRow?.querySelector(`[data-action="${action}"]:enabled`)
@@ -178,28 +295,54 @@ function updateOrder(event) {
     || (neighbor && cartList.querySelector(`[data-id="${neighbor.dataset.id}"] .stepper button:enabled`))
     || backToMenu;
   target.focus({preventScroll: !!updatedRow});
-  document.querySelector('#announcement').textContent = `${item.name}: ${next}. Итого ${total.textContent}`;
+  if (action === 'plus') notify(`${item.name} в корзине · ${next} шт.`, 'bag');
+  else {
+    toast.classList.remove('visible');
+    announcement.textContent = `${item.name}: ${next}. Итого ${total.textContent}`;
+  }
 }
 
 filters.forEach((button, i) => button.addEventListener('click', () => showCategory(i)));
-list.addEventListener('click', updateOrder);
+for (const input of [search, ...prices]) input.addEventListener('input', renderCatalog);
+document.querySelector('#reset-filters').addEventListener('click', () => {
+  for (const input of [search, ...prices]) input.value = '';
+  showCategory(0);
+});
+
+for (const container of [catalog, favoriteList]) {
+  container.addEventListener('click', toggleFavorite);
+  container.addEventListener('click', updateOrder);
+}
 cartList.addEventListener('click', updateOrder);
-openCart.addEventListener('click', () => {
-  renderCart();
-  cart.showModal();
-  cartList.scrollTop = 0;
-});
-closeCart.addEventListener('click', () => cart.close());
-cart.addEventListener('click', event => {
-  if (event.target === cart && event.clientX < cart.getBoundingClientRect().left) cart.close();
-});
-backToMenu.addEventListener('click', () => {
-  cart.close();
-  location.hash = 'menu';
-  document.querySelector('#menu').scrollIntoView();
-  document.querySelector('.filters [aria-pressed=true]').focus({preventScroll: true});
-});
+
+function setupDrawer(dialog, trigger, render) {
+  trigger.addEventListener('click', () => {
+    toast.classList.remove('visible');
+    render();
+    dialog.showModal();
+    dialog.querySelector('ul').scrollTop = 0;
+  });
+  dialog.querySelector('.close-drawer').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog && event.clientX < dialog.getBoundingClientRect().left) dialog.close();
+  });
+  dialog.querySelector('.return-menu').addEventListener('click', () => {
+    dialog.close();
+    location.hash = 'menu';
+    document.querySelector('#menu').scrollIntoView();
+    filters[activeCategory].focus({preventScroll: true});
+  });
+  dialog.addEventListener('close', () => {
+    toast.classList.remove('visible');
+    document.body.append(toast, announcement);
+  });
+}
+
+setupDrawer(cart, openCart, renderCart);
+setupDrawer(favoriteDialog, openFavorites, renderFavorites);
+updateFavoriteCount();
 document.querySelector('#checkout').addEventListener('click', () => {
+  toast.classList.remove('visible');
   quantities.clear();
   save(cartKey, {});
   showCategory(activeCategory);
