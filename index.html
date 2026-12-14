@@ -13,7 +13,30 @@
   <symbol id="bean" viewBox="0 0 40 40"><g transform="rotate(37 20 20)"><ellipse cx="20" cy="20" rx="12" ry="18"/><path d="M20 2C7 17 33 23 20 38M17 3C6 19 29 24 17 37"/></g></symbol>
   <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></symbol>
   <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="bag" viewBox="0 0 24 24"><path d="M4 7.5h16l1 14H3zM8 10V6a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
 </svg>
+<header>
+  <div class="bar">
+    <a class="brand" href="#home" lang="en"><svg><use href="#bean"/></svg>COFFEE HOUSE</a>
+    <nav id="nav" aria-label="Основная навигация">
+      <a href="#home">Главная</a><a href="#menu">Меню</a><a href="#about">О нас</a><a href="#contacts">Контакты</a>
+    </nav>
+    <div class="actions">
+      <a class="phone" href="tel:+78125550124"><svg viewBox="0 0 24 24"><path d="M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4q0 2-4 1Q5 18 3 6q0-3 1-3Z"/></svg>+7 (812) 555-01-24</a>
+      <button id="theme" class="icon" aria-label="Тёмная тема" aria-pressed="false">
+        <svg class="moon" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+      </button>
+      <button id="open-cart" class="icon" aria-haspopup="dialog" aria-controls="cart" aria-label="Корзина">
+        <svg><use href="#bag"/></svg><span id="count" hidden></span>
+      </button>
+      <button class="toggle" aria-expanded="false" aria-controls="nav" aria-label="Навигация"><span></span><span></span></button>
+    </div>
+  </div>
+</header>
 <main>
 <section class="hero" id="home">
   <div class="slides">
@@ -21,14 +44,6 @@
     <img src="images/croissant.webp" alt="Свежеиспечённый круассан">
     <img src="images/interior.webp" alt="Зал кофейни в утреннем свете">
   </div>
-  <header>
-    <a class="brand" href="#home" lang="en"><svg><use href="#bean"/></svg>COFFEE HOUSE</a>
-    <nav id="nav" aria-label="Основная навигация">
-      <a href="#home">Главная</a><a href="#menu">Меню</a><a href="#about">О нас</a><a href="#contacts">Контакты</a>
-    </nav>
-    <a class="phone" href="tel:+78125550124"><svg viewBox="0 0 24 24"><path d="M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4q0 2-4 1Q5 18 3 6q0-3 1-3Z"/></svg>+7 (812) 555-01-24</a>
-    <button class="toggle" aria-expanded="false" aria-controls="nav" aria-label="Навигация"><span></span><span></span></button>
-  </header>
   <div class="intro">
     <div class="label">Кофейня в Санкт-Петербурге</div>
     <h1 lang="en">COFFEE<br>HOUSE</h1>
@@ -56,7 +71,7 @@
   </div>
   <div class="split">
     <img id="dish" src="images/filter.webp" alt="Фильтр-кофе">
-    <ul aria-live="polite"></ul>
+    <ul aria-label="Позиции меню"></ul>
   </div>
 </section>
 <section class="block split" id="about">
@@ -75,5 +90,26 @@
     <a href="#home" aria-label="Наверх"><svg><use href="#arrow"/></svg></a>
   </address>
 </footer>
+<dialog id="cart" aria-labelledby="cart-title">
+  <div class="cart-header">
+    <h2 id="cart-title">Корзина</h2>
+    <button id="close-cart" class="icon" aria-label="Закрыть корзину" autofocus><svg><use href="#cross"/></svg></button>
+  </div>
+  <div id="cart-message" hidden>
+    <svg><use href="#bag"/></svg>
+    <h3></h3>
+    <p></p>
+  </div>
+  <ul id="cart-items" aria-label="Состав заказа"></ul>
+  <div class="cart-bottom">
+    <div id="summary">
+      <div class="total">Итого <output id="total"></output></div>
+      <p>Демонстрационный заказ без оплаты и отправки в кофейню.</p>
+      <button id="checkout" class="cta">Оформить демо-заказ <svg><use href="#arrow"/></svg></button>
+    </div>
+    <button id="back-to-menu">Вернуться в меню</button>
+  </div>
+</dialog>
+<div id="announcement" role="status" class="visually-hidden"></div>
 </body>
 </html>
