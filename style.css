@@ -23,6 +23,8 @@
   --accent:#e4b782;
 }
 [hidden]{display:none!important}
+.skip-link{position:fixed;top:10px;left:10px;z-index:7;padding:12px 16px;border-radius:8px;background:var(--paper);color:var(--text)}
+.skip-link:not(:focus){transform:translateY(-150%)}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 *{box-sizing:border-box}
 body,h1,h2,p,ul{margin:0}

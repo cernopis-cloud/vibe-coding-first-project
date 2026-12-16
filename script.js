@@ -31,7 +31,9 @@ const categories = [
   }
 ];
 
+const memoryOnly = new Set();
 function load(key) {
+  if (memoryOnly.has(key)) return undefined;
   try {
     return JSON.parse(localStorage.getItem(key));
   } catch {
@@ -43,6 +45,7 @@ function save(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
+    memoryOnly.add(key);
     // When storage is blocked, the current page still holds the order and theme.
   }
 }
@@ -85,24 +88,52 @@ const maxQuantity = 99;
 let activeCategory = 0;
 const products = categories.flatMap(category => category.items);
 
-function productImage({id, name}) {
-  return `<img class="product-photo" src="images/products/${id}.webp" alt="${name}" width="384" height="384">`;
+function productImage({id}, alt = '') {
+  return `<img class="product-photo" src="images/products/${id}.webp" alt="${alt}" width="384" height="384">`;
 }
 
 const favoriteKey = 'coffee-house.favorites';
-const storedFavorites = load(favoriteKey);
-const favorites = new Set(Array.isArray(storedFavorites)
-  ? storedFavorites.filter(id => products.some(item => item.id === id)) : []);
-
-// Only quantities are restored. Names and current prices always come from the menu.
-const saved = load(cartKey);
+const favorites = new Set();
 const quantities = new Map();
-for (const {id} of products) {
-  const quantity = saved?.[id];
-  if (Number.isSafeInteger(quantity) && quantity > 0 && quantity <= maxQuantity) {
-    quantities.set(id, quantity);
+
+function restore(key) {
+  const saved = load(key);
+  if (saved === undefined) return;
+  if (key === favoriteKey) {
+    favorites.clear();
+    if (Array.isArray(saved)) {
+      for (const {id} of products) if (saved.includes(id)) favorites.add(id);
+    }
+    return;
+  }
+  quantities.clear();
+  for (const {id} of products) {
+    const quantity = saved?.[id];
+    if (Number.isSafeInteger(quantity) && quantity > 0 && quantity <= maxQuantity) {
+      quantities.set(id, quantity);
+    }
   }
 }
+
+// Read and modify the latest snapshot under one same-origin lock.
+async function changeStored(key, change) {
+  function apply() {
+    restore(key);
+    const ordered = change() === true;
+    save(key, key === cartKey ? Object.fromEntries(quantities) : [...favorites]);
+    refresh(key, ordered);
+  }
+  if (!navigator.locks) return apply();
+  try {
+    await navigator.locks.request(key, apply);
+  } catch (error) {
+    if (error.name !== 'SecurityError') throw error;
+    apply();
+  }
+}
+
+restore(cartKey);
+restore(favoriteKey);
 
 function priceText(value) {
   return value.toLocaleString('ru-RU') + ' ₽';
@@ -110,7 +141,7 @@ function priceText(value) {
 
 function stepper({id, name}) {
   const quantity = quantities.get(id) || 0;
-  return `<div class="stepper">
+  return `<div class="stepper" data-quantity="${quantity}">
     ${quantity ? `<button data-action="minus" aria-label="Уменьшить количество: ${name}"><svg><use href="#minus"/></svg></button>
     <b>${quantity}</b>` : ''}
     <button data-action="plus" aria-label="Добавить в корзину: ${name}" ${quantity === maxQuantity ? 'disabled' : ''}>
@@ -160,7 +191,7 @@ function renderCatalog() {
     return `<div class="split ${results.length < 3 ? 'compact' : ''}">
       ${results.length === items.length
         ? `<img src="images/${image}.webp" alt="${alt}">`
-        : productImage(results[0])}
+        : productImage(results[0], results[0].name)}
       <ul aria-label="${filters[i + 1].textContent}">
         ${results.map(item => `<li data-id="${item.id}">
           <div class="menu-product">
@@ -206,24 +237,12 @@ function toggleFavorite(event) {
   const row = button.closest('li');
   const id = row.dataset.id;
   const item = products.find(product => product.id === id);
-  const added = !favorites.has(id);
-  if (added) favorites.add(id);
-  else favorites.delete(id);
-  save(favoriteKey, [...favorites]);
-  updateFavoriteCount();
-
-  const heart = catalog.querySelector(`[data-id="${id}"] .favorite`);
-  if (heart) {
-    heart.setAttribute('aria-pressed', added);
-    heart.title = added ? 'Убрать из избранного' : 'В избранное';
-  }
-  if (favoriteDialog.open) {
-    const neighbor = row.nextElementSibling || row.previousElementSibling;
-    row.remove();
-    if (!favorites.size) renderFavorites();
-    (neighbor?.querySelector('.remove') || favoriteDialog.querySelector('.return-menu')).focus();
-  }
-  notify(`${item.name} — ${added ? 'добавлено в избранное' : 'удалено из избранного'}`, 'heart');
+  const added = button.getAttribute('aria-pressed') === 'false';
+  changeStored(favoriteKey, () => {
+    if (added) favorites.add(id);
+    else favorites.delete(id);
+    notify(`${item.name} — ${added ? 'добавлено в избранное' : 'удалено из избранного'}`, 'heart');
+  });
 }
 
 const toast = document.querySelector('#toast');
@@ -277,37 +296,72 @@ function renderCart(ordered = false) {
   }
 }
 
-function updateOrder(event) {
+async function updateOrder(event) {
   const button = event.target.closest('button[data-action]');
   if (!button) return;
   const row = button.closest('li');
   const id = row.dataset.id;
   const item = products.find(product => product.id === id);
   const action = button.dataset.action;
-  const neighbor = row.nextElementSibling || row.previousElementSibling;
-  const previous = quantities.get(id) || 0;
-  const next = action === 'remove' ? 0 : previous + (action === 'plus' ? 1 : -1);
-  if (next) quantities.set(id, next);
-  else quantities.delete(id);
-  save(cartKey, Object.fromEntries(quantities));
-
-  for (const container of [catalog, favoriteList]) {
-    const control = container.querySelector(`[data-id="${id}"] .stepper`);
-    if (control) control.outerHTML = stepper(item);
-  }
-  renderCart();
-  const updatedRow = event.currentTarget.querySelector(`[data-id="${id}"]`);
-  const target = updatedRow?.querySelector(`[data-action="${action}"]:enabled`)
-    || updatedRow?.querySelector('.stepper button:enabled')
-    || (neighbor && cartList.querySelector(`[data-id="${neighbor.dataset.id}"] .stepper button:enabled`))
-    || backToMenu;
-  target.focus({preventScroll: !!updatedRow});
+  await changeStored(cartKey, () => {
+    const previous = quantities.get(id) || 0;
+    const next = action === 'remove' ? 0
+      : Math.max(0, Math.min(maxQuantity, previous + (action === 'plus' ? 1 : -1)));
+    if (next) quantities.set(id, next);
+    else quantities.delete(id);
+  });
+  const next = quantities.get(id) || 0;
   if (action === 'plus') notify(`${item.name} в корзине · ${next} шт.`, 'bag');
   else {
     toast.classList.remove('visible');
     announcement.textContent = `${item.name}: ${next}. Итого ${total.textContent}`;
   }
 }
+
+function refresh(key, ordered = false) {
+  const active = document.activeElement;
+  const row = active.closest('li[data-id]');
+  const list = row?.parentElement;
+  const neighbor = row?.nextElementSibling || row?.previousElementSibling;
+
+  if (key === favoriteKey) {
+    updateFavoriteCount();
+    for (const heart of catalog.querySelectorAll('.favorite')) {
+      const selected = favorites.has(heart.closest('li').dataset.id);
+      heart.setAttribute('aria-pressed', selected);
+      heart.title = selected ? 'Убрать из избранного' : 'В избранное';
+    }
+    if (favoriteDialog.open) renderFavorites();
+  } else {
+    for (const container of [catalog, favoriteList]) {
+      for (const control of container.querySelectorAll('.stepper')) {
+        const id = control.closest('li').dataset.id;
+        if (Number(control.dataset.quantity) !== (quantities.get(id) || 0)) {
+          control.outerHTML = stepper(products.find(item => item.id === id));
+        }
+      }
+    }
+    renderCart(ordered);
+    if (summary.hidden && summary.contains(active)) backToMenu.focus();
+  }
+
+  // Keep keyboard focus when a local or remote change replaces a row.
+  if (!list || active.isConnected) return;
+  const updated = list.querySelector(`[data-id="${row.dataset.id}"]`);
+  const target = active.dataset.action ? `[data-action="${active.dataset.action}"]:enabled` : '.remove';
+  const fallback = list.closest('dialog')?.querySelector('.return-menu');
+  (updated?.querySelector(target) || updated?.querySelector('.stepper button:enabled')
+    || list.querySelector(`[data-id="${neighbor?.dataset.id}"] button:enabled`) || fallback)?.focus({preventScroll: !!updated});
+}
+
+window.addEventListener('storage', event => {
+  for (const key of [cartKey, favoriteKey]) {
+    if (event.key === key || event.key === null) {
+      restore(key);
+      refresh(key);
+    }
+  }
+});
 
 filters.forEach((button, i) => button.addEventListener('click', () => showCategory(i)));
 for (const input of [search, ...prices]) input.addEventListener('input', renderCatalog);
@@ -350,11 +404,15 @@ setupDrawer(favoriteDialog, openFavorites, renderFavorites);
 updateFavoriteCount();
 document.querySelector('#checkout').addEventListener('click', () => {
   toast.classList.remove('visible');
-  quantities.clear();
-  save(cartKey, {});
-  showCategory(activeCategory);
-  renderCart(true);
-  backToMenu.focus();
+  const displayed = new Map(quantities);
+  changeStored(cartKey, () => {
+    if (displayed.size !== quantities.size || [...displayed].some(([id, n]) => quantities.get(id) !== n)) {
+      notify('Корзина изменилась в другой вкладке. Проверьте заказ.', 'bag');
+      return false;
+    }
+    quantities.clear();
+    return true;
+  });
 });
 showCategory(0);
 renderCart();
@@ -380,15 +438,27 @@ showSlide(0);
 
 const toggle = document.querySelector('.toggle');
 const nav = document.querySelector('nav');
+const links = [...nav.querySelectorAll('a')];
 
 function setNavigation(open) {
   toggle.setAttribute('aria-expanded', open);
   nav.classList.toggle('open', open);
+  if (open) links[0].focus();
 }
 
 toggle.addEventListener('click', () => setNavigation(!nav.classList.contains('open')));
 document.addEventListener('click', event => {
-  if (!toggle.contains(event.target)) setNavigation(false);
+  if (!nav.classList.contains('open') || toggle.contains(event.target)) return;
+  const link = event.target.closest('nav a');
+  setNavigation(false);
+  if (link) document.querySelector(link.hash).focus({preventScroll: true});
+  else if (document.activeElement === document.body) toggle.focus();
+});
+matchMedia('(max-width: 760px)').addEventListener('change', () => setNavigation(false));
+document.addEventListener('focusin', event => {
+  if (nav.classList.contains('open') && !nav.contains(event.target) && event.target !== toggle) {
+    setNavigation(false);
+  }
 });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && nav.classList.contains('open')) {
@@ -398,7 +468,6 @@ document.addEventListener('keydown', event => {
 });
 
 const header = document.querySelector('header');
-const links = [...nav.querySelectorAll('a')];
 const sections = links.map(link => document.querySelector(link.hash));
 
 function updateHeader() {
