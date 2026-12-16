@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>COFFEE HOUSE — кофейня в Петербурге</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=5">
-  <script defer src="script.js?v=5"></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <script defer src="script.js?v=6"></script>
 </head>
 <body>
+<a class="skip-link" href="#content">Перейти к содержимому</a>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M2 12h19m-7-7 7 7-7 7"/></symbol>
   <symbol id="bean" viewBox="0 0 40 40"><g transform="rotate(37 20 20)"><ellipse cx="20" cy="20" rx="12" ry="18"/><path d="M20 2C7 17 33 23 20 38M17 3C6 19 29 24 17 37"/></g></symbol>
@@ -42,8 +43,8 @@
     </div>
   </div>
 </header>
-<main>
-<section class="hero" id="home">
+<main id="content" tabindex="-1">
+<section class="hero" id="home" tabindex="-1">
   <div class="slides">
     <img class="current" src="images/latte.webp" alt="Капучино с узором на молочной пене">
     <img src="images/croissant.webp" alt="Свежеиспечённый круассан">
@@ -67,7 +68,7 @@
     </div>
   </div>
 </section>
-<section id="menu" class="block">
+<section id="menu" tabindex="-1" class="block">
   <div class="menu-head">
     <h2>Наше меню</h2>
     <div class="filters" role="group" aria-label="Категории меню">
@@ -89,14 +90,14 @@
   <p id="results-status" role="status"></p>
   <div id="catalog"></div>
 </section>
-<section class="block split" id="about">
+<section class="block split" id="about" tabindex="-1">
   <div><div class="label">О нас</div><h2>Дом для тех,<br>кто любит кофе</h2>
   <p>В 2019 году мы открыли COFFEE HOUSE на Рубинштейна. Начинали с одной кофемашины и трёх столиков у окна. Теперь у нас есть и своя маленькая пекарня.</p>
   <p>По утрам печём круассаны, настраиваем помол и выбираем зерно для фильтра дня. Спросите у бариста, что сегодня в воронке.</p></div>
   <img loading="lazy" src="images/interior.webp" alt="Столики у окна в COFFEE HOUSE">
 </section>
 </main>
-<footer id="contacts" class="block">
+<footer id="contacts" tabindex="-1" class="block">
   <h2>Контакты</h2>
   <address>
     <div>Санкт-Петербург<br>ул. Рубинштейна, 15</div>
