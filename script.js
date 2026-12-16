@@ -83,9 +83,11 @@ const backToMenu = document.querySelector('#back-to-menu');
 const cartKey = 'coffee-house.cart';
 const maxQuantity = 99;
 let activeCategory = 0;
-const products = categories.flatMap(({items, image}) =>
-  items.map(item => ({...item, image}))
-);
+const products = categories.flatMap(category => category.items);
+
+function productImage({id, name}) {
+  return `<img class="product-photo" src="images/products/${id}.webp" alt="${name}" width="384" height="384">`;
+}
 
 const favoriteKey = 'coffee-house.favorites';
 const storedFavorites = load(favoriteKey);
@@ -156,10 +158,15 @@ function renderCatalog() {
     if (!results.length) return '';
     matches += results.length;
     return `<div class="split ${results.length < 3 ? 'compact' : ''}">
-      <img src="images/${image}.webp" alt="${alt}">
+      ${results.length === items.length
+        ? `<img src="images/${image}.webp" alt="${alt}">`
+        : productImage(results[0])}
       <ul aria-label="${filters[i + 1].textContent}">
         ${results.map(item => `<li data-id="${item.id}">
-          <div>${item.name}<small>${item.size}</small></div>
+          <div class="menu-product">
+            ${productImage(item)}
+            <div>${item.name}<small>${item.size}</small></div>
+          </div>
           <span>${priceText(item.price)}</span>
           ${favoriteButton(item)}
           ${stepper(item)}
@@ -183,7 +190,7 @@ function renderFavorites() {
   document.querySelector('#favorites-empty').hidden = !!favorites.size;
   favoriteList.innerHTML = products.filter(item => favorites.has(item.id)).map(item =>
     `<li data-id="${item.id}">
-      <img src="images/${item.image}.webp" alt="">
+      ${productImage(item)}
       <div class="details">${item.name}<small>${item.size}</small></div>
       <button class="icon remove" aria-label="Убрать из избранного: ${item.name}">
         <svg><use href="#cross"/></svg>
@@ -240,13 +247,13 @@ function renderCart(ordered = false) {
   let pieces = 0;
   const lines = [];
   for (const product of products) {
-    const {id, name, size, price, image} = product;
+    const {id, name, size, price} = product;
     const quantity = quantities.get(id);
     if (!quantity) continue;
     amount += price * quantity;
     pieces += quantity;
     lines.push(`<li data-id="${id}">
-      <img src="images/${image}.webp" alt="">
+      ${productImage(product)}
       <div class="details">${name}<small>${size} · ${priceText(price)} за шт.</small></div>
       <button class="icon remove" data-action="remove" aria-label="Удалить из корзины: ${name}"><svg><use href="#cross"/></svg></button>
       ${stepper(product)}
