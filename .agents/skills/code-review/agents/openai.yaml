@@ -1,0 +1,5 @@
+interface:
+  display_name: "Code Review"
+  short_description: "Последовательная проверка изменений по стандартам проекта и требованиям задачи."
+policy:
+  allow_implicit_invocation: false

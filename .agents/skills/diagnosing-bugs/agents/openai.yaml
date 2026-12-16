@@ -1,0 +1,5 @@
+interface:
+  display_name: "Diagnosing Bugs"
+  short_description: "Диагностика ошибок и регрессий по имеющимся свидетельствам."
+policy:
+  allow_implicit_invocation: false
