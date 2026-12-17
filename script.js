@@ -88,8 +88,54 @@ const maxQuantity = 99;
 let activeCategory = 0;
 const products = categories.flatMap(category => category.items);
 
+let catalogReady = false;
+
+// Keep the local product IDs for images, saved carts and favorites.
+// Remote names and sizes are used in both HTML text and quoted attributes.
+function escapeHtml(text) {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+}
+
+async function loadCatalog() {
+  const groups = ['coffee', 'cold', 'bakery'];
+  let rows;
+  try {
+    rows = await coffeeApi.catalog();
+    // Unknown IDs have no local image yet. Never revive hidden products.
+    rows = rows.filter(row => products.some(item => item.id === row.id));
+    if (rows.some(row =>
+      !groups.includes(row.category) || typeof row.name !== 'string' || typeof row.size !== 'string'
+      || !Number.isSafeInteger(row.price) || row.price <= 0)) {
+      throw new Error('Invalid catalog');
+    }
+  } catch {
+    // The local menu is already usable, even if the API is unreachable.
+    return;
+  }
+
+  for (const item of products) item.unavailable = true;
+  categories.forEach((category, index) => {
+    category.items = rows.filter(row => row.category === groups[index]).map(row => {
+      const item = products.find(product => product.id === row.id);
+      return Object.assign(item, {name: row.name, size: row.size, price: row.price, unavailable: false});
+    });
+  });
+  catalogReady = true;
+  const active = document.activeElement;
+  const id = active.closest('#catalog li')?.dataset.id;
+  renderCatalog();
+  if (id) {
+    const selector = active.dataset.action ? `[data-action="${active.dataset.action}"]` : '.favorite';
+    const target = catalog.querySelector(`[data-id="${id}"] ${selector}`);
+    (target || search).focus({preventScroll: true});
+  }
+  refresh(favoriteKey);
+  refresh(cartKey);
+}
+
 function productImage({id}, alt = '') {
-  return `<img class="product-photo" src="images/products/${id}.webp" alt="${alt}" width="384" height="384">`;
+  return `<img class="product-photo" src="images/products/${id}.webp" alt="${escapeHtml(alt)}" width="384" height="384">`;
 }
 
 const favoriteKey = 'coffee-house.favorites';
@@ -139,12 +185,12 @@ function priceText(value) {
   return value.toLocaleString('ru-RU') + ' ₽';
 }
 
-function stepper({id, name}) {
+function stepper({id, name, unavailable}) {
   const quantity = quantities.get(id) || 0;
   return `<div class="stepper" data-quantity="${quantity}">
-    ${quantity ? `<button data-action="minus" aria-label="Уменьшить количество: ${name}"><svg><use href="#minus"/></svg></button>
+    ${quantity ? `<button data-action="minus" aria-label="Уменьшить количество: ${escapeHtml(name)}"><svg><use href="#minus"/></svg></button>
     <b>${quantity}</b>` : ''}
-    <button data-action="plus" aria-label="Добавить в корзину: ${name}" ${quantity === maxQuantity ? 'disabled' : ''}>
+    <button data-action="plus" aria-label="Добавить в корзину: ${escapeHtml(name)}" ${quantity === maxQuantity || unavailable ? 'disabled' : ''}>
       <svg><use href="#plus"/></svg>
     </button>
   </div>`;
@@ -172,7 +218,7 @@ function readPrices() {
 
 function favoriteButton(item) {
   const active = favorites.has(item.id);
-  return `<button class="icon favorite" aria-pressed="${active}" aria-label="В избранное: ${item.name}"
+  return `<button class="icon favorite" aria-pressed="${active}" aria-label="В избранное: ${escapeHtml(item.name)}"
     title="${active ? 'Убрать из избранного' : 'В избранное'}">
     <svg><use href="#heart"/></svg>
   </button>`;
@@ -196,7 +242,7 @@ function renderCatalog() {
         ${results.map(item => `<li data-id="${item.id}">
           <div class="menu-product">
             ${productImage(item)}
-            <div>${item.name}<small>${item.size}</small></div>
+            <div>${escapeHtml(item.name)}<small>${escapeHtml(item.size)}</small></div>
           </div>
           <span>${priceText(item.price)}</span>
           ${favoriteButton(item)}
@@ -222,8 +268,8 @@ function renderFavorites() {
   favoriteList.innerHTML = products.filter(item => favorites.has(item.id)).map(item =>
     `<li data-id="${item.id}">
       ${productImage(item)}
-      <div class="details">${item.name}<small>${item.size}</small></div>
-      <button class="icon remove" aria-label="Убрать из избранного: ${item.name}">
+      <div class="details">${escapeHtml(item.name)}<small>${item.unavailable ? 'Недоступно' : escapeHtml(item.size)}</small></div>
+      <button class="icon remove" aria-label="Убрать из избранного: ${escapeHtml(item.name)}">
         <svg><use href="#cross"/></svg>
       </button>
       ${stepper(item)}
@@ -273,8 +319,8 @@ function renderCart(ordered = false) {
     pieces += quantity;
     lines.push(`<li data-id="${id}">
       ${productImage(product)}
-      <div class="details">${name}<small>${size} · ${priceText(price)} за шт.</small></div>
-      <button class="icon remove" data-action="remove" aria-label="Удалить из корзины: ${name}"><svg><use href="#cross"/></svg></button>
+      <div class="details">${escapeHtml(name)}<small>${product.unavailable ? 'Недоступно' : escapeHtml(size)} · ${priceText(price)} за шт.</small></div>
+      <button class="icon remove" data-action="remove" aria-label="Удалить из корзины: ${escapeHtml(name)}"><svg><use href="#cross"/></svg></button>
       ${stepper(product)}
       <span>${priceText(price * quantity)}</span>
     </li>`);
@@ -402,20 +448,79 @@ function setupDrawer(dialog, trigger, render) {
 setupDrawer(cart, openCart, renderCart);
 setupDrawer(favoriteDialog, openFavorites, renderFavorites);
 updateFavoriteCount();
-document.querySelector('#checkout').addEventListener('click', () => {
-  toast.classList.remove('visible');
-  const displayed = new Map(quantities);
-  changeStored(cartKey, () => {
-    if (displayed.size !== quantities.size || [...displayed].some(([id, n]) => quantities.get(id) !== n)) {
-      notify('Корзина изменилась в другой вкладке. Проверьте заказ.', 'bag');
-      return false;
+const checkout = document.querySelector('#checkout');
+const pendingKey = 'coffee-house.pendingOrder';
+
+function cartItems() {
+  return [...quantities].sort(([a], [b]) => a.localeCompare(b))
+    .map(([product_id, quantity]) => ({product_id, quantity}));
+}
+
+async function submitOrder(items) {
+  restore(cartKey);
+  const snapshot = JSON.stringify(items);
+  if (!items.length || snapshot !== JSON.stringify(cartItems())) {
+    refresh(cartKey);
+    notify('Корзина изменилась в другой вкладке. Проверьте заказ.', 'bag');
+    return;
+  }
+
+  // Persist the exact RPC payload before sending, including across reloads.
+  const pending = load(pendingKey);
+  const retry = JSON.stringify(pending?.p_items) === snapshot && isUuid(pending.p_request_id);
+  const request = {p_request_id: retry ? pending.p_request_id : crypto.randomUUID(), p_items: items};
+  if (!retry) {
+    if (!catalogReady || products.some(item => item.unavailable && quantities.has(item.id))) {
+      notify('Проверьте наличие. Обновите страницу.', 'bag');
+      return;
     }
+    localStorage.setItem(pendingKey, JSON.stringify(request));
+  }
+
+  const result = await coffeeApi.order(request);
+  let cleared = false;
+  await changeStored(cartKey, () => {
+    if (snapshot !== JSON.stringify(cartItems())) return false;
     quantities.clear();
+    cleared = true;
     return true;
   });
+  if (!memoryOnly.has(cartKey) && load(pendingKey)?.p_request_id === request.p_request_id) {
+    localStorage.removeItem(pendingKey);
+  }
+  const amount = priceText(result.total_amount);
+  if (cleared) {
+    message.querySelector('p').textContent = 'Итого ' + amount + '. Оплата не списана. Заказ не передан в кофейню.';
+  } else {
+    notify('Демо-заказ оформлен на ' + amount + '. Изменённая корзина сохранена.', 'bag');
+  }
+}
+
+checkout.addEventListener('click', async () => {
+  if (checkout.disabled) return;
+  const hadFocus = document.activeElement === checkout;
+  checkout.disabled = true;
+  toast.classList.remove('visible');
+  const items = cartItems();
+  try {
+    // Separate from the cart lock so other tabs can still edit the cart.
+    if (navigator.locks) await navigator.locks.request(pendingKey, () => submitOrder(items));
+    else await submitOrder(items);
+  } catch (error) {
+    const denied = error.code === '42501' || error.code === 'PGRST202';
+    notify(denied ? 'Оформление временно закрыто.'
+      : 'Нет подтверждения. Повторите попытку.', 'bag');
+  } finally {
+    checkout.disabled = false;
+    if (hadFocus && cart.open && [document.body, cart].includes(document.activeElement)) {
+      (summary.hidden ? backToMenu : checkout).focus();
+    }
+  }
 });
+
 showCategory(0);
 renderCart();
+loadCatalog();
 
 const slides = document.querySelectorAll('.slides img');
 const controls = document.querySelector('.controls');
