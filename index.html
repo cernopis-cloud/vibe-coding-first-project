@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>COFFEE HOUSE — кофейня в Петербурге</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
   <script defer src="vendor/supabase-js/supabase.js"></script>
-  <script defer src="supabase-client.js"></script>
-  <script defer src="script.js?v=7"></script>
+  <script defer src="supabase-client.js?v=2"></script>
+  <script defer src="script.js?v=8"></script>
+  <script defer src="account.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#content">Перейти к содержимому</a>
@@ -34,6 +35,9 @@
       <button id="theme" class="icon" aria-label="Тёмная тема" aria-pressed="false">
         <svg class="moon" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>
         <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+      </button>
+      <button id="open-account" class="icon" aria-label="Личный кабинет" aria-haspopup="dialog" aria-controls="account">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
       </button>
       <button id="open-favorites" class="icon" aria-haspopup="dialog" aria-controls="favorites" aria-label="Избранное">
         <svg><use href="#heart"/></svg><span id="favorite-count" class="badge" hidden></span>
@@ -108,6 +112,39 @@
     <a href="#home" aria-label="Наверх"><svg><use href="#arrow"/></svg></a>
   </address>
 </footer>
+<dialog id="account" class="drawer" aria-labelledby="account-title">
+  <div class="cart-header">
+    <h2 id="account-title">Мой кабинет</h2>
+    <button class="icon close-drawer" aria-label="Закрыть кабинет" autofocus><svg><use href="#cross"/></svg></button>
+  </div>
+  <div class="account-body">
+    <p id="account-status" role="status"></p>
+    <form id="auth-form" method="post">
+      <h3 id="auth-title">Вход</h3>
+      <label>Электронная почта
+        <input id="auth-email" type="email" autocomplete="username" required>
+      </label>
+      <label>Пароль
+        <input id="auth-password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="cta" type="submit">Войти</button>
+      <button class="account-link" type="button" id="auth-switch">Создать аккаунт</button>
+    </form>
+    <section id="profile" hidden>
+      <div class="profile-head">
+        <strong id="account-email"></strong>
+        <button class="account-link" id="sign-out">Выйти</button>
+      </div>
+      <h3>Мои заказы</h3>
+      <ol id="order-history"></ol>
+      <p role="status" id="history-status"></p>
+      <button id="load-orders" class="account-link" hidden>Показать ещё</button>
+    </section>
+  </div>
+  <div class="cart-bottom">
+    <button class="return-menu" id="account-cart">Вернуться в корзину</button>
+  </div>
+</dialog>
 <dialog id="favorites" class="drawer" aria-labelledby="favorites-title">
   <div class="cart-header">
     <h2 id="favorites-title">Избранное</h2>

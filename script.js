@@ -449,14 +449,15 @@ setupDrawer(cart, openCart, renderCart);
 setupDrawer(favoriteDialog, openFavorites, renderFavorites);
 updateFavoriteCount();
 const checkout = document.querySelector('#checkout');
-const pendingKey = 'coffee-house.pendingOrder';
+
 
 function cartItems() {
   return [...quantities].sort(([a], [b]) => a.localeCompare(b))
     .map(([product_id, quantity]) => ({product_id, quantity}));
 }
 
-async function submitOrder(items) {
+async function submitOrder(items, owner, pendingKey) {
+  if (account.current !== owner) return;
   restore(cartKey);
   const snapshot = JSON.stringify(items);
   if (!items.length || snapshot !== JSON.stringify(cartItems())) {
@@ -477,14 +478,16 @@ async function submitOrder(items) {
     localStorage.setItem(pendingKey, JSON.stringify(request));
   }
 
-  const result = await coffeeApi.order(request);
+  const result = await coffeeApi.order(request, owner.id);
+  if (account.current !== owner) return;
   let cleared = false;
   await changeStored(cartKey, () => {
-    if (snapshot !== JSON.stringify(cartItems())) return false;
+    if (account.current !== owner || snapshot !== JSON.stringify(cartItems())) return false;
     quantities.clear();
     cleared = true;
     return true;
   });
+  if (account.current !== owner) return;
   if (!memoryOnly.has(cartKey) && load(pendingKey)?.p_request_id === request.p_request_id) {
     localStorage.removeItem(pendingKey);
   }
@@ -498,15 +501,26 @@ async function submitOrder(items) {
 
 checkout.addEventListener('click', async () => {
   if (checkout.disabled) return;
+  const owner = account.current;
+  if (!owner) {
+    account.open(true);
+    return;
+  }
+  const pendingKey = 'coffee-house.pendingOrder.' + owner.id;
   const hadFocus = document.activeElement === checkout;
   checkout.disabled = true;
   toast.classList.remove('visible');
   const items = cartItems();
   try {
     // Separate from the cart lock so other tabs can still edit the cart.
-    if (navigator.locks) await navigator.locks.request(pendingKey, () => submitOrder(items));
-    else await submitOrder(items);
+    if (navigator.locks) await navigator.locks.request(pendingKey, () => submitOrder(items, owner, pendingKey));
+    else await submitOrder(items, owner, pendingKey);
   } catch (error) {
+    if (account.current !== owner) return;
+    if (account.expired(error)) {
+      account.open(true);
+      return;
+    }
     const denied = error.code === '42501' || error.code === 'PGRST202';
     notify(denied ? 'Оформление временно закрыто.'
       : 'Нет подтверждения. Повторите попытку.', 'bag');
